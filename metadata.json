@@ -1,0 +1,6 @@
+{
+  "name": "Nomi.io",
+  "description": "High-speed 3D action endless runner and parkour shooter across neon sunset floating-island rooftops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
