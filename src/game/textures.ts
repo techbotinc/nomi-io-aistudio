@@ -239,3 +239,109 @@ export function createGlowSpriteTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+export function createFabricWeaveTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#ebebeb';
+  ctx.fillRect(0, 0, size, size);
+
+  // Ripstop micro-weave cross-hatch
+  ctx.fillStyle = 'rgba(180, 185, 195, 0.35)';
+  for (let y = 0; y < size; y += 4) {
+    ctx.fillRect(0, y, size, 1);
+  }
+  for (let x = 0; x < size; x += 4) {
+    ctx.fillRect(x, 0, 1, size);
+  }
+
+  // Reinforced ripstop grid threads every 32px
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+  for (let i = 0; i < size; i += 32) {
+    ctx.fillRect(0, i, size, 2);
+    ctx.fillRect(i, 0, 2, size);
+  }
+
+  // Subtle fiber grain
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 215 + Math.floor(Math.random() * 35);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+export function createStrapTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#e6e6e6';
+  ctx.fillRect(0, 0, size, size);
+
+  // Ribbed ballistic nylon webbing
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillStyle = y % 12 === 0 ? 'rgba(170, 175, 185, 0.45)' : 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(0, y, size, 3);
+  }
+  ctx.fillStyle = 'rgba(155, 160, 170, 0.25)';
+  for (let x = 0; x < size; x += 8) {
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+export function createArmorMetalTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#e8ecf2';
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine horizontal brushed metal streaks
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const len = 12 + Math.random() * 44;
+    const shade = 212 + Math.floor(Math.random() * 38);
+    ctx.fillStyle = `rgba(${shade}, ${shade + 2}, ${Math.min(255, shade + 6)}, 0.4)`;
+    ctx.fillRect(x, y, len, 1);
+  }
+
+  // Subtle armor panel seam
+  ctx.strokeStyle = 'rgba(130, 140, 160, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}

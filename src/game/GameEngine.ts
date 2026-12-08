@@ -9,6 +9,7 @@ import {
   WeaponConfig,
 } from '../types/game';
 import {
+  CharacterTextureSet,
   createCoreMesh,
   createDroneRig,
   createHeroRig,
@@ -16,6 +17,7 @@ import {
   createSoldierRig,
   DroneRig,
   HeroRig,
+  setSoldierArmorTexture,
   SkyTitanRig,
 } from './models';
 import {
@@ -24,10 +26,13 @@ import {
   createSunsetSkyDome,
 } from './skyAndWorld';
 import {
+  createArmorMetalTexture,
   createBuildingFacadeTexture,
   createContactShadowTexture,
   createCrackedConcreteTexture,
+  createFabricWeaveTexture,
   createGlowSpriteTexture,
+  createStrapTexture,
   createWallRunTexture,
 } from './textures';
 
@@ -145,6 +150,11 @@ export class GameEngine {
   private disposed = false;
   private clock = new THREE.Clock();
   private elapsed = 0;
+  private maxPixelRatio = 1;
+  private currentPixelRatio = 1;
+  private perfTimeAccum = 0;
+  private perfFrameCount = 0;
+  private perfGoodWindows = 0;
 
   // Textures & shared geometries
   private concreteTex!: THREE.CanvasTexture;
@@ -152,6 +162,7 @@ export class GameEngine {
   private wallRunTex!: THREE.CanvasTexture;
   private shadowTex!: THREE.CanvasTexture;
   private glowSpriteTex!: THREE.CanvasTexture;
+  private charTextures!: CharacterTextureSet;
 
   // Shared track materials (reused across chunks for mobile GPU efficiency)
   private roofTopMat!: THREE.MeshStandardMaterial;
@@ -310,8 +321,10 @@ export class GameEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMappingExposure = 1.12;
+    this.maxPixelRatio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    this.currentPixelRatio = this.maxPixelRatio;
+    this.renderer.setPixelRatio(this.currentPixelRatio);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -337,19 +350,21 @@ export class GameEngine {
     pmrem.dispose();
 
     // Warm directional sunset light + purple ambient fill + sunset rim
-    const keyLight = new THREE.DirectionalLight(0xffd2a6, 2.15);
-    keyLight.position.set(14, 24, 12);
+    const keyLight = new THREE.DirectionalLight(0xffd2a6, 2.2);
+    keyLight.position.set(12, 22, 10);
+    keyLight.target.position.set(0, 0, -6);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 75;
-    keyLight.shadow.camera.left = -18;
-    keyLight.shadow.camera.right = 18;
-    keyLight.shadow.camera.top = 18;
-    keyLight.shadow.camera.bottom = -18;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
+    keyLight.shadow.camera.far = 65;
+    keyLight.shadow.camera.left = -11;
+    keyLight.shadow.camera.right = 11;
+    keyLight.shadow.camera.top = 14;
+    keyLight.shadow.camera.bottom = -14;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.018;
     this.scene.add(keyLight);
+    this.scene.add(keyLight.target);
 
     const hemiLight = new THREE.HemisphereLight(0x9a78ff, 0x240f3d, 1.2);
     this.scene.add(hemiLight);
@@ -368,6 +383,12 @@ export class GameEngine {
     this.wallRunTex = createWallRunTexture(maxAniso);
     this.shadowTex = createContactShadowTexture();
     this.glowSpriteTex = createGlowSpriteTexture();
+    this.charTextures = {
+      fabricTex: createFabricWeaveTexture(maxAniso),
+      strapTex: createStrapTexture(maxAniso),
+      armorTex: createArmorMetalTexture(maxAniso),
+    };
+    setSoldierArmorTexture(this.charTextures.armorTex);
 
     // Shared track & rooftop materials
     this.roofTopMat = new THREE.MeshStandardMaterial({
@@ -432,7 +453,7 @@ export class GameEngine {
     this.scene.add(clouds);
 
     // Hero
-    this.hero = createHeroRig(this.skin, this.weapon, this.glowSpriteTex);
+    this.hero = createHeroRig(this.skin, this.weapon, this.glowSpriteTex, this.charTextures);
     this.scene.add(this.hero.group);
 
     this.heroShadow = new THREE.Mesh(
@@ -449,7 +470,7 @@ export class GameEngine {
     this.scene.add(this.heroShadow);
 
     // SKY TITAN Boss Rig (reused across boss encounters)
-    this.bossRig = createSkyTitanRig(this.glowSpriteTex);
+    this.bossRig = createSkyTitanRig(this.glowSpriteTex, this.charTextures.armorTex);
     this.bossRig.group.visible = false;
     this.scene.add(this.bossRig.group);
 
@@ -1039,8 +1060,35 @@ export class GameEngine {
   private startLoop() {
     const tick = () => {
       if (this.disposed) return;
-      const dt = Math.min(0.05, this.clock.getDelta());
+      const rawDt = this.clock.getDelta();
+      const dt = Math.min(0.05, rawDt);
       this.elapsed += dt;
+
+      // Dynamic-resolution guard on GPU devices: gradually step down DPR toward 1.25 floor if FPS drops
+      if (!this.isSoftwareGl && this.maxPixelRatio > 1.25 && rawDt > 0 && rawDt < 0.25) {
+        this.perfTimeAccum += rawDt;
+        this.perfFrameCount++;
+        if (this.perfTimeAccum >= 1.0 && this.perfFrameCount >= 10) {
+          const avgDt = this.perfTimeAccum / this.perfFrameCount;
+          const floorDpr = Math.min(1.25, this.maxPixelRatio);
+          if (avgDt > 0.022 && this.currentPixelRatio > floorDpr) {
+            this.perfGoodWindows = 0;
+            this.currentPixelRatio = Math.max(floorDpr, +(this.currentPixelRatio - 0.15).toFixed(2));
+            this.renderer.setPixelRatio(this.currentPixelRatio);
+          } else if (avgDt < 0.0172 && this.currentPixelRatio < this.maxPixelRatio) {
+            this.perfGoodWindows++;
+            if (this.perfGoodWindows >= 3) {
+              this.perfGoodWindows = 0;
+              this.currentPixelRatio = Math.min(this.maxPixelRatio, +(this.currentPixelRatio + 0.1).toFixed(2));
+              this.renderer.setPixelRatio(this.currentPixelRatio);
+            }
+          } else {
+            this.perfGoodWindows = 0;
+          }
+          this.perfTimeAccum = 0;
+          this.perfFrameCount = 0;
+        }
+      }
 
       if (this.mode === 'menu') {
         this.updateMenuWorld(dt);
@@ -1084,7 +1132,7 @@ export class GameEngine {
   private updateMenuWorld(dt: number) {
     const scrollSpeed = 14;
     this.scrollEnvironment(scrollSpeed, dt);
-    this.hero.updatePose(this.elapsed, 18, true, false, false, 0, 0, 0);
+    this.hero.updatePose(this.elapsed, 18, true, false, false, 0, 0, 0, dt);
     this.hero.group.position.set(0, 0, 0);
     this.heroShadow.position.set(0, 0.03, 0);
 
@@ -1287,7 +1335,8 @@ export class GameEngine {
       this.dashTimer > 0,
       this.wallSide,
       this.laneTilt,
-      this.muzzleTimer
+      this.muzzleTimer,
+      dt
     );
 
     this.heroShadow.visible = hasGround;
@@ -1937,6 +1986,9 @@ export class GameEngine {
     this.wallRunTex?.dispose();
     this.shadowTex?.dispose();
     this.glowSpriteTex?.dispose();
+    this.charTextures?.fabricTex?.dispose();
+    this.charTextures?.strapTex?.dispose();
+    this.charTextures?.armorTex?.dispose();
     this.roofTopMat?.dispose();
     this.roofBodyMat?.dispose();
     this.cyanEdgeMat?.dispose();
