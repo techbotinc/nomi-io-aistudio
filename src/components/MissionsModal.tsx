@@ -10,12 +10,12 @@ interface MissionsModalProps {
 
 export function MissionsModal({ progression, onClaim, onClose }: MissionsModalProps) {
   return (
-    <div className="absolute inset-0 z-30 bg-black/75 flex items-center justify-center p-3 sm:p-4">
-      <div className="w-full max-h-[90%] bg-[#130c24] border border-white/15 rounded-2xl flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+    <div className="absolute inset-0 z-30 bg-[#080312]/72 flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-h-[90%] bg-[#100822]/92 border border-white/18 rounded-3xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_20px_50px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/12">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Missions</h2>
-            <p className="text-xs text-slate-400">Real run objectives &amp; core bounties</p>
+            <p className="text-xs text-slate-300/75">Run objectives &amp; core bounties</p>
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5 font-mono-num text-sm font-bold text-cyan-300">
@@ -26,7 +26,7 @@ export function MissionsModal({ progression, onClaim, onClose }: MissionsModalPr
               type="button"
               onClick={onClose}
               aria-label="Close missions"
-              className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-white/8 border border-white/12 hover:bg-white/15 flex items-center justify-center text-slate-200 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -43,13 +43,13 @@ export function MissionsModal({ progression, onClaim, onClose }: MissionsModalPr
             return (
               <div
                 key={m.id}
-                className="bg-[#1b1232] border border-white/10 rounded-xl p-3 flex flex-col gap-2"
+                className="bg-[#180d30]/78 border border-white/12 rounded-2xl p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] flex flex-col gap-2"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2">
                     <Target className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
                     <div>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-xs text-slate-300/75">
                         {m.cadence} Objective ·{' '}
                         <span className="font-mono-num text-cyan-300">
                           {current}/{m.target}
@@ -74,11 +74,11 @@ export function MissionsModal({ progression, onClaim, onClose }: MissionsModalPr
                     type="button"
                     disabled={!ready}
                     onClick={() => onClaim(m.id)}
-                    className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold font-mono-num flex items-center gap-1.5 transition ${
+                    className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold font-mono-num flex items-center gap-1.5 transition ${
                       claimed
                         ? 'bg-teal-500/20 text-teal-300 border border-teal-400/40 cursor-default'
                         : ready
-                          ? 'bg-orange-500 hover:bg-orange-400 text-slate-950 cursor-pointer'
+                          ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 cursor-pointer'
                           : 'bg-white/5 text-slate-500 border border-white/10 cursor-not-allowed'
                     }`}
                   >

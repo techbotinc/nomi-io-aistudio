@@ -27,6 +27,7 @@ import {
   createBuildingFacadeTexture,
   createContactShadowTexture,
   createCrackedConcreteTexture,
+  createGlowSpriteTexture,
   createWallRunTexture,
 } from './textures';
 
@@ -107,7 +108,7 @@ interface ParticleEntity {
 }
 
 interface SideBuilding {
-  mesh: THREE.Mesh;
+  group: THREE.Group;
   z: number;
 }
 
@@ -116,10 +117,15 @@ interface FloatingIslandObj {
   z: number;
   baseY: number;
   phase: number;
+  speedMult: number;
 }
 
-// Pre-allocated scratch helpers (zero GC in loop)
-const _v1 = new THREE.Vector3();
+interface WindStreak {
+  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
+}
 
 export interface EngineCallbacks {
   onHudUpdate: (hud: GameHUDState) => void;
@@ -145,6 +151,15 @@ export class GameEngine {
   private facadeTex!: THREE.CanvasTexture;
   private wallRunTex!: THREE.CanvasTexture;
   private shadowTex!: THREE.CanvasTexture;
+  private glowSpriteTex!: THREE.CanvasTexture;
+
+  // Shared track materials (reused across chunks for mobile GPU efficiency)
+  private roofTopMat!: THREE.MeshStandardMaterial;
+  private roofBodyMat!: THREE.MeshStandardMaterial;
+  private cyanEdgeMat!: THREE.MeshStandardMaterial;
+  private altEdgeMat!: THREE.MeshStandardMaterial;
+  private ventMat!: THREE.MeshStandardMaterial;
+  private wallRunMat!: THREE.MeshStandardMaterial;
 
   // World & hero
   private skyDome!: THREE.Mesh;
@@ -153,6 +168,7 @@ export class GameEngine {
   private chunks: RooftopChunk[] = [];
   private sideBuildings: SideBuilding[] = [];
   private floatingIslands: FloatingIslandObj[] = [];
+  private windStreaks: WindStreak[] = [];
 
   // Active run entities
   private enemies: EnemyEntity[] = [];
@@ -308,21 +324,21 @@ export class GameEngine {
     this.container.appendChild(canvas);
 
     this.scene = new THREE.Scene();
-    // Far-distance purple atmospheric haze ONLY — never washes out foreground hero teal/orange!
-    this.scene.fog = new THREE.Fog(0x281040, 125, 295);
+    // Warm-purple atmospheric distance fog (never grey)
+    this.scene.fog = new THREE.Fog(0x2e1047, 110, 290);
 
     this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 520);
     this.camera.position.set(0, 4.3, 7.6);
     this.camera.lookAt(0, 1.8, -14);
 
-    // Mandatory RoomEnvironment IBL
+    // Mandatory RoomEnvironment IBL for rich metallic/stone specular highlights
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Crisp true-color lighting rig (NO orange ambient wash)
-    const keyLight = new THREE.DirectionalLight(0xfff9f5, 2.05);
-    keyLight.position.set(12, 24, 14);
+    // Warm directional sunset light + purple ambient fill + sunset rim
+    const keyLight = new THREE.DirectionalLight(0xffd2a6, 2.15);
+    keyLight.position.set(14, 24, 12);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
@@ -335,18 +351,61 @@ export class GameEngine {
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x24163d, 1.1);
+    const hemiLight = new THREE.HemisphereLight(0x9a78ff, 0x240f3d, 1.2);
     this.scene.add(hemiLight);
 
-    const sunsetRim = new THREE.DirectionalLight(0xff8438, 0.85);
-    sunsetRim.position.set(-16, 10, -28);
+    const purpleAmbient = new THREE.AmbientLight(0x4b2473, 0.35);
+    this.scene.add(purpleAmbient);
+
+    const sunsetRim = new THREE.DirectionalLight(0xff6b2b, 0.95);
+    sunsetRim.position.set(-16, 11, -30);
     this.scene.add(sunsetRim);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.concreteTex = createCrackedConcreteTexture(maxAniso);
+    this.concreteTex.repeat.set(1.5, 3.0);
     this.facadeTex = createBuildingFacadeTexture(maxAniso);
     this.wallRunTex = createWallRunTexture(maxAniso);
     this.shadowTex = createContactShadowTexture();
+    this.glowSpriteTex = createGlowSpriteTexture();
+
+    // Shared track & rooftop materials
+    this.roofTopMat = new THREE.MeshStandardMaterial({
+      map: this.concreteTex,
+      roughness: 0.48,
+      metalness: 0.28,
+      envMapIntensity: 1.25,
+    });
+    this.roofBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x100c20,
+      roughness: 0.72,
+      metalness: 0.25,
+    });
+    this.cyanEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0x00f5ff,
+      emissive: 0x00f5ff,
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    });
+    this.altEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0xff2a85,
+      emissive: 0xff2a85,
+      emissiveIntensity: 2.0,
+      roughness: 0.2,
+    });
+    this.ventMat = new THREE.MeshStandardMaterial({
+      color: 0x353c4f,
+      roughness: 0.55,
+      metalness: 0.45,
+    });
+    this.wallRunMat = new THREE.MeshStandardMaterial({
+      map: this.wallRunTex,
+      emissive: 0x00f5ff,
+      emissiveMap: this.wallRunTex,
+      emissiveIntensity: 1.0,
+      roughness: 0.22,
+      metalness: 0.45,
+    });
 
     window.addEventListener('resize', this.handleResize);
   }
@@ -373,16 +432,16 @@ export class GameEngine {
     this.scene.add(clouds);
 
     // Hero
-    this.hero = createHeroRig(this.skin, this.weapon);
+    this.hero = createHeroRig(this.skin, this.weapon, this.glowSpriteTex);
     this.scene.add(this.hero.group);
 
     this.heroShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.PlaneGeometry(1.55, 1.55),
       new THREE.MeshBasicMaterial({
         map: this.shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.75,
+        opacity: 0.78,
       })
     );
     this.heroShadow.rotation.x = -Math.PI / 2;
@@ -390,7 +449,7 @@ export class GameEngine {
     this.scene.add(this.heroShadow);
 
     // SKY TITAN Boss Rig (reused across boss encounters)
-    this.bossRig = createSkyTitanRig();
+    this.bossRig = createSkyTitanRig(this.glowSpriteTex);
     this.bossRig.group.visible = false;
     this.scene.add(this.bossRig.group);
 
@@ -411,39 +470,115 @@ export class GameEngine {
       this.bossLaneWarnMeshes.push(strip);
     }
 
-    // Flanking cityscape buildings
+    // Layered cityscape buildings on both sides (stepped heights, roof trim, antennas, neon signs)
     const bldgMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.facadeTex,
       emissive: 0xffffff,
       emissiveMap: this.facadeTex,
-      emissiveIntensity: 0.8,
-      roughness: 0.55,
-      metalness: 0.2,
+      emissiveIntensity: 0.95,
+      roughness: 0.45,
+      metalness: 0.32,
     });
-    for (let i = 0; i < 20; i++) {
+    const signMats = [
+      new THREE.MeshStandardMaterial({ color: 0x00f5ff, emissive: 0x00f5ff, emissiveIntensity: 2.1 }),
+      new THREE.MeshStandardMaterial({ color: 0xff2a85, emissive: 0xff2a85, emissiveIntensity: 2.1 }),
+      new THREE.MeshStandardMaterial({ color: 0xff7b00, emissive: 0xff7b00, emissiveIntensity: 2.1 }),
+    ];
+    const antennaGeo = new THREE.CylinderGeometry(0.08, 0.14, 5.5, 6);
+    const beaconGeo = new THREE.SphereGeometry(0.24, 6, 6);
+
+    for (let i = 0; i < 22; i++) {
+      const bGroup = new THREE.Group();
       const isLeft = i % 2 === 0;
-      const w = 10 + (i % 3) * 3;
-      const h = 42 + (i % 5) * 11;
-      const d = 14 + (i % 4) * 3;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bldgMat);
-      const x = isLeft ? -(14 + (i % 3) * 4.5) : 14 + (i % 3) * 4.5;
-      const z = 10 - Math.floor(i / 2) * 24;
-      mesh.position.set(x, h * 0.5 - 26, z);
-      this.scene.add(mesh);
-      this.sideBuildings.push({ mesh, z });
+      const w = 9 + (i % 3) * 3.2;
+      const h = 38 + (i % 5) * 12;
+      const d = 13 + (i % 4) * 3;
+      const mainMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bldgMat);
+      mainMesh.position.y = h * 0.5 - 26;
+      bGroup.add(mainMesh);
+
+      const neonMat = signMats[i % signMats.length];
+      // Stepped upper penthouse tier on alternating buildings
+      if (i % 2 === 0) {
+        const subH = 8 + (i % 3) * 4;
+        const subMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, subH, d * 0.62), bldgMat);
+        subMesh.position.y = h - 26 + subH * 0.5;
+        bGroup.add(subMesh);
+
+        const subTrim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.64, 0.32, d * 0.64), neonMat);
+        subTrim.position.y = h - 26 + subH + 0.16;
+        bGroup.add(subTrim);
+
+        // Rooftop antenna + glowing tip
+        const ant = new THREE.Mesh(antennaGeo, this.ventMat);
+        ant.position.set(0, h - 26 + subH + 2.75, 0);
+        bGroup.add(ant);
+        const tip = new THREE.Mesh(beaconGeo, neonMat);
+        tip.position.set(0, h - 26 + subH + 5.5, 0);
+        bGroup.add(tip);
+      } else {
+        // Neon roof edge trim
+        const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.35, d + 0.2), neonMat);
+        roofTrim.position.y = h - 26 + 0.18;
+        bGroup.add(roofTrim);
+      }
+
+      // Vertical neon sign strip facing the track corridor
+      const signStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 7 + (i % 3) * 3, 1.4),
+        signMats[(i + 1) % signMats.length]
+      );
+      signStrip.position.set(isLeft ? w * 0.5 + 0.15 : -w * 0.5 - 0.15, h * 0.5 - 20, 0);
+      bGroup.add(signStrip);
+
+      const x = isLeft ? -(14.5 + (i % 3) * 4.5) : 14.5 + (i % 3) * 4.5;
+      const z = 12 - Math.floor(i / 2) * 23;
+      bGroup.position.set(x, 0, z);
+      this.scene.add(bGroup);
+      this.sideBuildings.push({ group: bGroup, z });
     }
 
-    // Floating islands drifting in the sunset sky
+    // Midground Floating Islands
     for (let i = 0; i < 8; i++) {
-      const scale = 0.75 + (i % 3) * 0.4;
-      const island = createFloatingIsland(scale, this.facadeTex, i + 1);
+      const scale = 0.78 + (i % 3) * 0.38;
+      const island = createFloatingIsland(scale, this.facadeTex, i + 1, false);
       const side = i % 2 === 0 ? -1 : 1;
-      const baseY = 4 + (i % 3) * 7;
+      const baseY = 5 + (i % 3) * 7;
       const z = -25 - i * 32;
-      island.position.set(side * (26 + (i % 3) * 12), baseY, z);
+      island.position.set(side * (28 + (i % 3) * 12), baseY, z);
       this.scene.add(island);
-      this.floatingIslands.push({ group: island, z, baseY, phase: i * 1.1 });
+      this.floatingIslands.push({ group: island, z, baseY, phase: i * 1.1, speedMult: 0.35 });
+    }
+
+    // Distant Floating-Island Silhouettes
+    for (let i = 0; i < 6; i++) {
+      const scale = 1.3 + (i % 3) * 0.45;
+      const sil = createFloatingIsland(scale, this.facadeTex, i + 10, true);
+      const side = i % 2 === 0 ? -1 : 1;
+      const baseY = 10 + (i % 3) * 9;
+      const z = -85 - i * 42;
+      sil.position.set(side * (56 + (i % 2) * 22), baseY, z);
+      this.scene.add(sil);
+      this.floatingIslands.push({ group: sil, z, baseY, phase: i * 1.7, speedMult: 0.14 });
+    }
+
+    // Wind / speed streaks pool (lightweight translucent lines rushing past player)
+    const streakGeo = new THREE.BoxGeometry(0.045, 0.045, 3.2);
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xa5f3fc,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 18; i++) {
+      const mesh = new THREE.Mesh(streakGeo, streakMat);
+      const x = (Math.random() > 0.5 ? 1 : -1) * (3.5 + Math.random() * 6.5);
+      const y = 0.8 + Math.random() * 4.5;
+      const z = -Math.random() * 55;
+      mesh.position.set(x, y, z);
+      this.scene.add(mesh);
+      this.windStreaks.push({ mesh, x, y, z });
     }
 
     // Rooftop chunk pool
@@ -495,52 +630,28 @@ export class GameEngine {
     const addGap = !safeMode && !this.bossActive && !inBossApproach && chunkDist > 90 && Math.random() < (isEarlyRun ? 0.22 : 0.34);
     chunk.gapAfter = addGap ? 8.5 + Math.min(3.5, (this.currentSpeed - 24) * 0.14) : 0;
 
-    // Cracked Concrete Rooftop Surface
-    const texClone = this.concreteTex.clone();
-    texClone.needsUpdate = true;
-    texClone.repeat.set(1.5, length / 7);
-
-    const roofTopMat = new THREE.MeshStandardMaterial({
-      map: texClone,
-      roughness: 0.85,
-      metalness: 0.08,
-    });
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x161829,
-      roughness: 0.78,
-      metalness: 0.2,
-    });
-
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH, 0.5, length), roofTopMat);
+    // Cracked Dark-Stone Rooftop Surface (reusing shared materials for smooth mobile performance)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH, 0.5, length), this.roofTopMat);
     deck.position.set(0, -0.25, -length / 2);
     deck.receiveShadow = true;
     chunk.group.add(deck);
 
-    const buildingMass = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH - 0.3, 18, length - 0.2), bodyMat);
+    const buildingMass = new THREE.Mesh(new THREE.BoxGeometry(TRACK_WIDTH - 0.3, 18, length - 0.2), this.roofBodyMat);
     buildingMass.position.set(0, -9.5, -length / 2);
     chunk.group.add(buildingMass);
 
-    // Neon edge rails (alternating cyan / magenta / yellow)
-    const palette = [0x00f5ff, 0xff2a85, 0xfacc15];
-    const leftColor = palette[Math.floor(Math.random() * palette.length)];
-    const rightColor = palette[(palette.indexOf(leftColor) + 1) % palette.length];
+    // Glowing cyan edge lines along rooftops (+ subtle magenta curb stripe on alternating chunks)
+    const rightMat = Math.random() < 0.7 ? this.cyanEdgeMat : this.altEdgeMat;
+    const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, length), this.cyanEdgeMat);
+    leftRail.position.set(-TRACK_WIDTH / 2 + 0.08, 0.1, -length / 2);
+    chunk.group.add(leftRail);
 
-    const makeEdge = (x: number, hex: number) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: hex,
-        emissive: hex,
-        emissiveIntensity: 1.9,
-      });
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, length), mat);
-      rail.position.set(x, 0.1, -length / 2);
-      chunk.group.add(rail);
-    };
-    makeEdge(-TRACK_WIDTH / 2 + 0.08, leftColor);
-    makeEdge(TRACK_WIDTH / 2 - 0.08, rightColor);
+    const rightRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, length), rightMat);
+    rightRail.position.set(TRACK_WIDTH / 2 - 0.08, 0.1, -length / 2);
+    chunk.group.add(rightRail);
 
     // Rooftop parapet / AC vents on outside curb
-    const ventMat = new THREE.MeshStandardMaterial({ color: 0x3f4758, roughness: 0.7, metalness: 0.35 });
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 1.8), ventMat);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 1.8), this.ventMat);
     vent.position.set(Math.random() > 0.5 ? -4.85 : 4.85, 0.27, -length * 0.35);
     chunk.group.add(vent);
 
@@ -548,15 +659,7 @@ export class GameEngine {
     if (chunk.gapAfter > 0) {
       const side: -1 | 1 = Math.random() > 0.5 ? 1 : -1;
       const wallLen = chunk.gapAfter + 4.5;
-      const wallMat = new THREE.MeshStandardMaterial({
-        map: this.wallRunTex,
-        emissive: 0x00f5ff,
-        emissiveMap: this.wallRunTex,
-        emissiveIntensity: 0.9,
-        roughness: 0.25,
-        metalness: 0.4,
-      });
-      const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.8, wallLen), wallMat);
+      const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.8, wallLen), this.wallRunMat);
       const zCenter = -(length + chunk.gapAfter * 0.5);
       wallMesh.position.set(side * (TRACK_WIDTH / 2 + 0.15), 2.1, zCenter);
       chunk.group.add(wallMesh);
@@ -670,7 +773,7 @@ export class GameEngine {
   private spawnEnemy(type: 'drone' | 'soldier', lane: number, z: number) {
     const scaleHp = 1 + Math.floor(this.distance / 350) * 0.35;
     if (type === 'drone') {
-      const rig = createDroneRig();
+      const rig = createDroneRig(this.shadowTex);
       const y = 2.4 + Math.random() * 0.7;
       rig.group.position.set(LANES[lane], y, z);
       this.scene.add(rig.group);
@@ -690,7 +793,7 @@ export class GameEngine {
         droneRig: rig,
       });
     } else {
-      const rig = createSoldierRig();
+      const rig = createSoldierRig(this.shadowTex);
       rig.position.set(LANES[lane], 0, z);
       this.scene.add(rig);
       const hp = Math.round(38 * scaleHp);
@@ -1015,19 +1118,31 @@ export class GameEngine {
     for (const b of this.sideBuildings) {
       b.z += dz;
       if (b.z > 32) {
-        b.z -= 240;
+        b.z -= 253;
       }
-      b.mesh.position.z = b.z;
+      b.group.position.z = b.z;
     }
 
     // Floating islands drift slower (parallax depth)
     for (const isl of this.floatingIslands) {
-      isl.z += dz * 0.35;
+      isl.z += dz * isl.speedMult;
       if (isl.z > 40) {
         isl.z -= 260;
       }
       isl.group.position.z = isl.z;
       isl.group.position.y = isl.baseY + Math.sin(this.elapsed * 0.7 + isl.phase) * 1.2;
+    }
+
+    // Wind / speed streaks rushing past player
+    const streakDz = dz * 1.45;
+    for (const ws of this.windStreaks) {
+      ws.z += streakDz;
+      if (ws.z > 10) {
+        ws.z = -50 - Math.random() * 20;
+        ws.x = (Math.random() > 0.5 ? 1 : -1) * (3.2 + Math.random() * 6.5);
+        ws.y = 0.8 + Math.random() * 4.5;
+      }
+      ws.mesh.position.set(ws.x, ws.y, ws.z);
     }
   }
 
@@ -1821,6 +1936,13 @@ export class GameEngine {
     this.facadeTex?.dispose();
     this.wallRunTex?.dispose();
     this.shadowTex?.dispose();
+    this.glowSpriteTex?.dispose();
+    this.roofTopMat?.dispose();
+    this.roofBodyMat?.dispose();
+    this.cyanEdgeMat?.dispose();
+    this.altEdgeMat?.dispose();
+    this.ventMat?.dispose();
+    this.wallRunMat?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

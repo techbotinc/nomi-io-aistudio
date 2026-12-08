@@ -293,13 +293,18 @@ export default function App() {
           )}
 
           {screen === 'paused' && (
-            <div className="absolute inset-0 z-30 bg-black/75 flex items-center justify-center p-5">
-              <div className="w-full bg-[#130c24] border border-white/15 rounded-2xl p-5 flex flex-col gap-3">
-                <h2 className="font-display text-2xl font-bold text-center text-white">PAUSED</h2>
+            <div className="absolute inset-0 z-30 bg-[#080312]/72 flex items-center justify-center p-5">
+              <div className="w-full bg-[#100822]/90 border border-white/18 rounded-3xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_20px_50px_rgba(0,0,0,0.65)] flex flex-col gap-3">
+                <div className="text-center">
+                  <div className="font-display text-xs font-bold italic tracking-widest text-orange-400 mb-0.5">
+                    NOMI.IO
+                  </div>
+                  <h2 className="font-display text-2xl font-bold text-white tracking-wide">PAUSED</h2>
+                </div>
                 <button
                   type="button"
                   onClick={resumeGame}
-                  className="w-full h-12 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-display font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-12 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 border border-orange-300/60 text-slate-950 font-display font-bold flex items-center justify-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_22px_rgba(249,115,22,0.4)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer"
                 >
                   <Play className="w-5 h-5 fill-slate-950" />
                   RESUME
@@ -307,7 +312,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={startRun}
-                  className="w-full h-11 rounded-xl bg-[#1b1232] border border-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-11 rounded-2xl bg-[#180d30]/82 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] hover:border-white/35 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                   Restart Run
@@ -315,7 +320,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={goMainMenu}
-                  className="w-full h-11 rounded-xl bg-[#1b1232] border border-white/15 text-slate-300 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-11 rounded-2xl bg-[#180d30]/82 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] hover:border-white/35 text-slate-200 font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
                 >
                   <Home className="w-4 h-4" />
                   Main Menu
@@ -369,10 +374,12 @@ export default function App() {
         </div>
 
         {/* Desktop Keyboard Reference Card (hidden on mobile/tablet) */}
-        <aside className="hidden lg:flex flex-col gap-4 w-64 bg-[#120b24]/90 border border-white/10 rounded-2xl p-5 shrink-0">
+        <aside className="hidden lg:flex flex-col gap-4 w-64 bg-[#100822]/86 border border-white/15 rounded-3xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_45px_rgba(0,0,0,0.5)] shrink-0">
           <div>
-            <div className="font-display text-lg font-bold text-orange-400">NOMI.IO</div>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+            <div className="font-display text-xl font-bold italic text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-orange-500 to-rose-600">
+              NOMI.IO
+            </div>
+            <p className="text-xs text-slate-300/75 mt-1 leading-relaxed">
               Sprint across neon sunset rooftops, wall-run gaps, shoot drones, and blast the SKY TITAN&apos;s pulsing chest core every 450m.
             </p>
           </div>

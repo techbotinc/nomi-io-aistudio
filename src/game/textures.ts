@@ -7,35 +7,43 @@ export function createCrackedConcreteTexture(maxAnisotropy: number): THREE.Canva
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Base weathered slate-concrete (cool neutral so hero teal/orange pops)
-  ctx.fillStyle = '#2d3340';
+  // Cracked dark-stone basalt base
+  ctx.fillStyle = '#1b1f2b';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle concrete mottling & aggregate grit
-  for (let i = 0; i < 4200; i++) {
+  // Subtle stone grain & dark specular variation
+  for (let i = 0; i < 4800; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const w = 1 + Math.random() * 4;
     const h = 1 + Math.random() * 4;
-    const shade = 34 + Math.floor(Math.random() * 34);
-    ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 12})`;
+    const shade = 22 + Math.floor(Math.random() * 26);
+    ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 14})`;
     ctx.fillRect(x, y, w, h);
   }
 
-  // Expansion slab seams
-  ctx.strokeStyle = '#181c24';
-  ctx.lineWidth = 4;
+  // Slab expansion joints with subtle cyan micro-seam glow
   for (let i = 0; i <= 4; i++) {
     const pos = (i * size) / 4;
+    ctx.strokeStyle = '#0c0f17';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(0, pos);
+    ctx.lineTo(size, pos);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0, 245, 255, 0.22)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, pos);
     ctx.lineTo(size, pos);
     ctx.stroke();
   }
-  // Vertical lane divider subtle weathered markings
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+
+  // Glowing cyan lane guide seams
+  ctx.strokeStyle = 'rgba(0, 245, 255, 0.34)';
   ctx.lineWidth = 3;
-  ctx.setLineDash([22, 18]);
+  ctx.setLineDash([28, 22]);
   [size * 0.333, size * 0.666].forEach((lx) => {
     ctx.beginPath();
     ctx.moveTo(lx, 0);
@@ -44,7 +52,7 @@ export function createCrackedConcreteTexture(maxAnisotropy: number): THREE.Canva
   });
   ctx.setLineDash([]);
 
-  // Deep visible concrete fracture cracks
+  // Deep visible stone fracture cracks
   const drawCrack = (startX: number, startY: number, steps: number, angleBase: number, width: number) => {
     let x = startX;
     let y = startY;
@@ -52,32 +60,30 @@ export function createCrackedConcreteTexture(maxAnisotropy: number): THREE.Canva
     ctx.beginPath();
     ctx.moveTo(x, y);
     for (let s = 0; s < steps; s++) {
-      angle += (Math.random() - 0.5) * 1.1;
+      angle += (Math.random() - 0.5) * 1.15;
       const len = 10 + Math.random() * 18;
       x += Math.cos(angle) * len;
       y += Math.sin(angle) * len;
       ctx.lineTo(x, y);
-      if (Math.random() < 0.24 && width > 1.2) {
-        drawCrack(x, y, Math.floor(steps * 0.45), angle + (Math.random() > 0.5 ? 0.7 : -0.7), width * 0.6);
+      if (Math.random() < 0.26 && width > 1.2) {
+        drawCrack(x, y, Math.floor(steps * 0.45), angle + (Math.random() > 0.5 ? 0.72 : -0.72), width * 0.6);
       }
     }
-    // Highlight bevel edge
-    ctx.strokeStyle = 'rgba(120, 134, 158, 0.35)';
+    ctx.strokeStyle = 'rgba(90, 120, 155, 0.28)';
     ctx.lineWidth = width + 1.5;
     ctx.stroke();
-    // Dark crack core
-    ctx.strokeStyle = '#0d1017';
+    ctx.strokeStyle = '#080a10';
     ctx.lineWidth = width;
     ctx.stroke();
   };
 
   const crackSeeds = [
-    [90, 40, 12, 0.9, 2.8],
-    [360, 110, 14, 2.3, 3.0],
-    [220, 260, 11, 0.4, 2.6],
-    [440, 340, 10, 2.7, 2.4],
-    [130, 410, 12, -0.5, 2.7],
-    [300, 470, 9, -1.8, 2.3],
+    [85, 35, 13, 0.9, 2.8],
+    [355, 105, 14, 2.3, 3.0],
+    [215, 255, 12, 0.4, 2.6],
+    [435, 335, 11, 2.7, 2.4],
+    [125, 405, 12, -0.5, 2.7],
+    [300, 468, 10, -1.8, 2.4],
   ];
   for (const [sx, sy, st, ang, w] of crackSeeds) {
     drawCrack(sx, sy, st, ang, w);
@@ -99,32 +105,38 @@ export function createBuildingFacadeTexture(maxAnisotropy: number): THREE.Canvas
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#121024';
+  // Darker architectural obsidian facade
+  ctx.fillStyle = '#090714';
   ctx.fillRect(0, 0, w, h);
 
-  // Architectural ribs
-  ctx.fillStyle = '#1b1834';
+  // Subtle vertical structural piers & floor bands
+  ctx.fillStyle = '#120e24';
   for (let x = 0; x < w; x += 32) {
-    ctx.fillRect(x, 0, 4, h);
+    ctx.fillRect(x, 0, 5, h);
+  }
+  for (let y = 0; y < h; y += 64) {
+    ctx.fillRect(0, y, w, 4);
   }
 
-  const colors = ['#00f5ff', '#ff2a85', '#ff9e00', '#e2e8f0', '#38bdf8'];
-  const cols = 8;
-  const rows = 20;
-  const padX = 7;
+  // Dense lit neon windows in cyan, pink, and orange
+  const neonPalette = ['#00f5ff', '#ff2a85', '#ff7b00', '#38bdf8', '#ff4fa3'];
+  const cols = 10;
+  const rows = 26;
+  const padX = 6;
   const padY = 6;
   const cellW = w / cols;
   const cellH = h / rows;
 
   for (let r = 0; r < rows; r++) {
-    const rowLitChance = Math.random() * 0.55 + 0.25;
-    const rowTint = colors[Math.floor(Math.random() * colors.length)];
+    const bandColor = neonPalette[(r >> 2) % neonPalette.length];
+    const rowDensity = 0.35 + Math.random() * 0.45;
     for (let c = 0; c < cols; c++) {
-      if (Math.random() < rowLitChance) {
-        ctx.fillStyle = Math.random() < 0.72 ? rowTint : colors[Math.floor(Math.random() * colors.length)];
-        ctx.globalAlpha = 0.65 + Math.random() * 0.35;
+      if (Math.random() < rowDensity) {
+        const useBand = Math.random() < 0.76;
+        ctx.fillStyle = useBand ? bandColor : neonPalette[Math.floor(Math.random() * neonPalette.length)];
+        ctx.globalAlpha = 0.72 + Math.random() * 0.28;
       } else {
-        ctx.fillStyle = '#1d1b38';
+        ctx.fillStyle = '#141028';
         ctx.globalAlpha = 1;
       }
       ctx.fillRect(c * cellW + padX * 0.5, r * cellH + padY * 0.5, cellW - padX, cellH - padY);
@@ -148,11 +160,10 @@ export function createWallRunTexture(maxAnisotropy: number): THREE.CanvasTexture
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0c1829';
+  ctx.fillStyle = '#091426';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle grid
-  ctx.strokeStyle = 'rgba(0, 245, 255, 0.16)';
+  ctx.strokeStyle = 'rgba(0, 245, 255, 0.2)';
   ctx.lineWidth = 2;
   for (let x = 0; x < w; x += 32) {
     ctx.beginPath();
@@ -167,7 +178,6 @@ export function createWallRunTexture(maxAnisotropy: number): THREE.CanvasTexture
     ctx.stroke();
   }
 
-  // Glowing cyan chevrons indicating wall-run grip direction
   ctx.strokeStyle = '#00f5ff';
   ctx.lineWidth = 10;
   ctx.lineCap = 'round';
@@ -180,7 +190,6 @@ export function createWallRunTexture(maxAnisotropy: number): THREE.CanvasTexture
     ctx.stroke();
   }
 
-  // Top & bottom neon bars
   ctx.fillStyle = '#00f5ff';
   ctx.fillRect(0, 0, w, 12);
   ctx.fillStyle = '#ff2a85';
@@ -201,9 +210,28 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(5, 6, 14, 0.72)');
-  grad.addColorStop(0.55, 'rgba(5, 6, 14, 0.35)');
-  grad.addColorStop(1, 'rgba(5, 6, 14, 0)');
+  grad.addColorStop(0, 'rgba(6, 4, 16, 0.78)');
+  grad.addColorStop(0.55, 'rgba(6, 4, 16, 0.36)');
+  grad.addColorStop(1, 'rgba(6, 4, 16, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.45)');
+  grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.1)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
